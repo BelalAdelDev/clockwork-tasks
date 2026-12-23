@@ -2,23 +2,33 @@
 //   1. moveDone: completed tasks (+ indented sub-lines) go under "###### Done", newest completion first, #active stripped.
 //   2. deactivateStale: unfinished Clockwork Tasks tasks due before today lose #active.
 
-const { splitLines, parseTask, hasTag, stripTag, ensureDoneSection } = require("./utils");
+const { splitLines, parseTask, hasTag, stripTag, ensureDoneSection, sectionEnd } = require("./utils");
 
 function createTasksChecker({ config }) {
   const doneStatuses = new Set(config.doneStatuses);
   const isDone = (t) => t && t.indent === "" && doneStatuses.has(t.status);
   const isChild = (line) => /^\s+\S/.test(line);
 
-  function moveDone(content) {
+  function moveDone(content, tasksHeading) {
     const lines = splitLines(content);
     const doneIndex = ensureDoneSection(lines, config.doneHeading);
+
+    // single-note mode: only tasks inside the Tasks section are swept, so a ticked template is left alone
+    let lo = 0;
+    let hi = doneIndex;
+    if (tasksHeading) {
+      const t = lines.findIndex((l) => l.trim().toLowerCase() === tasksHeading.toLowerCase());
+      if (t === -1) return content;
+      lo = t + 1;
+      hi = Math.min(sectionEnd(lines, t), doneIndex);
+    }
 
     const kept = [];
     const moved = [];
     let i = 0;
     while (i < doneIndex) {
       const task = parseTask(lines[i]);
-      if (isDone(task)) {
+      if (i >= lo && i < hi && isDone(task)) {
         const block = [stripTag(lines[i], config.activeTag)];
         let j = i + 1;
         while (j < doneIndex && isChild(lines[j])) block.push(lines[j++]);
@@ -53,8 +63,8 @@ function createTasksChecker({ config }) {
       .join("\n");
   }
 
-  const sweep = (content, { today, managedTags = [] }) =>
-    deactivateStale(moveDone(content), { today, managedTags });
+  const sweep = (content, { today, managedTags = [], tasksHeading = null }) =>
+    deactivateStale(moveDone(content, tasksHeading), { today, managedTags });
 
   return { sweep };
 }

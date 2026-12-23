@@ -6,12 +6,12 @@ const { createRegistry, parseDayList, dayName, toTagName } = require("./utils");
 // ── schedules ────────────────────────────────────────────────────────────────
 //   name              stored as schedule.type
 //   parse(text)       -> spec | null (not mine) | throws (mine, but invalid)
-//   matches(spec, m)  -> boolean for moment m
+//   matches(spec, m, ctx) -> boolean for moment m (ctx.anchor = the TaskFile's anchor date, for schedules that count days)
 //   tagSegment(spec)  -> piece of the default tag
 const schedules = [
   {
     name: "daily",
-    parse: (text) => (/^daily$/i.test(text) ? {} : null),
+    parse: (text) => (/^(?:daily|every\s*day|every\s+1\s+days?)$/i.test(text) ? {} : null), // "Daily", "Every Day", "Everyday"
     matches: () => true,
     tagSegment: () => "daily",
   },
@@ -26,6 +26,23 @@ const schedules = [
     },
     matches: (spec, date) => spec.days.includes(date.day()),
     tagSegment: (spec) => spec.days.map(dayName).join("-"),
+  },
+  {
+    // "every other day", "every 3 days". Counts from the anchor date: the anchor day itself is a day ON.
+    // ("every day" is just an alias of Daily, handled above.)
+    name: "every-n-days",
+    parse(text) {
+      const m = text.match(/^every\s+(other|\d+)\s+days?$/i);
+      if (!m) return null;
+      const every = /^other$/i.test(m[1]) ? 2 : Number(m[1]);
+      if (!Number.isInteger(every) || every < 2) throw new Error(`expects 2 or more days (use Daily for every day), got "${m[1]}"`);
+      return { every };
+    },
+    matches(spec, date, ctx) {
+      const diff = date.clone().startOf("day").diff(ctx.anchor.clone().startOf("day"), "days");
+      return ((diff % spec.every) + spec.every) % spec.every === 0;
+    },
+    tagSegment: (spec) => (spec.every === 2 ? "every-other-day" : `every-${spec.every}-days`),
   },
 ];
 

@@ -6,7 +6,7 @@
 // TaskList = { id, heading, schedule:{type,...}, modifiers:[{name,args}],
 //              tag, tasks:[string], errors:[] }
 
-const { parseConfigBlock, splitLines, slugify, toTagName } = require("./utils");
+const { parseConfigBlock, splitLines, slugify, toTagName, samePath } = require("./utils");
 
 // ── discovery (add new strategies here: folder, tag, index note...) ──────────
 const withExt = (p) => (p.endsWith(".md") ? p : `${p}.md`);
@@ -43,6 +43,7 @@ const restartControl = {
 const HEADING_RE = /^(#{1,6})\s+(.*?)\s*$/;
 const TASK_RE = /^[-*]\s+\[ \]\s+(.+?)\s*$/; // top-level, unchecked only
 const FLAG_RE = /\[([^\]]*)\]/g;
+const HAS_DUE_DATE = /\u{1F4C5}\s*\d{4}-\d{2}-\d{2}/u; // 📅 date: only generated tasks carry one, so it is never a template
 
 function createTaskFileParser({ config, schedules, modifiers }) {
   function buildTag(schedule, mods) {
@@ -107,6 +108,11 @@ function createTaskFileParser({ config, schedules, modifiers }) {
     return { heading, schedule, modifiers: mods, tag, tasks: [], errors };
   }
 
+  // the Tasks and Done headings belong to the plugin: they are never lists, and nothing below them is a template
+  const reservedHeadings = [config.doneHeading, config.tasksHeading]
+    .filter(Boolean)
+    .map((h) => h.replace(/^#+\s*/, "").trim().toLowerCase());
+
   function collectLists(body) {
     const lists = [];
     const ids = new Map();
@@ -116,7 +122,7 @@ function createTaskFileParser({ config, schedules, modifiers }) {
       const h = line.match(HEADING_RE);
       if (h) {
         current = null;
-        if (h[1].length === 6) {
+        if (h[1].length === 6 && !reservedHeadings.includes(h[2].trim().toLowerCase())) {
           current = parseHeading(h[2]);
           const base = slugify(h[2]) || "list";
           const n = (ids.get(base) || 0) + 1;
@@ -128,7 +134,7 @@ function createTaskFileParser({ config, schedules, modifiers }) {
       }
       if (!current || line.includes(MARKER)) continue;
       const t = line.match(TASK_RE);
-      if (t) current.tasks.push(t[1]);
+      if (t && !HAS_DUE_DATE.test(t[1])) current.tasks.push(t[1]);
     }
     return lists;
   }
@@ -141,6 +147,7 @@ function createTaskFileParser({ config, schedules, modifiers }) {
     const output = data.output ? withExt(String(data.output).trim()) : "";
     if (!output) errors.push(`Missing "output:" line in the \`\`\`${config.configBlock} block`);
 
+
     const lists = collectLists(body);
     for (const list of lists) {
       for (const msg of list.errors) warnings.push(`${path} › "${list.heading}": ${msg} (list skipped)`);
@@ -151,6 +158,7 @@ function createTaskFileParser({ config, schedules, modifiers }) {
       name: path.split("/").pop().replace(/\.md$/, ""),
       settings: {
         output,
+        singleNote: !!output && samePath(output, path), // the TaskFile is also its own output note
         trigger: String(data.trigger || config.defaultTrigger).toLowerCase(),
         anchor: String(data.anchor || config.defaultAnchor),
       },

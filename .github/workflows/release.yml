@@ -38,4 +38,4 @@ jobs:
         run: |
           tag="${GITHUB_REF#refs/tags/}"
           gh release create "$tag" --title="$tag" --generate-notes --draft \
-            main.js manifest.json
+            main.js manifest.json styles.css

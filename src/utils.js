@@ -20,6 +20,10 @@ const toTagName = (s) =>
     .replace(/[^\p{L}\p{N}_\/-]/gu, "")
     .replace(/-{2,}/g, "-");
 
+// "TODO/Tasks" and "todo/tasks.md" are the same note
+const notePath = (p) => String(p).trim().replace(/\.md$/i, "").toLowerCase();
+const samePath = (a, b) => !!a && !!b && notePath(a) === notePath(b);
+
 // ── dates ────────────────────────────────────────────────────────────────────
 const moment = (typeof window !== "undefined" && window.moment) || require("moment");
 const DATE_FORMAT = "YYYY-MM-DD";
@@ -153,6 +157,30 @@ function ensureDoneSection(lines, heading) {
   return index;
 }
 
+// Single-note mode: makes sure the Tasks heading exists, just above the Done heading. Returns its index.
+function ensureTasksSection(lines, heading, doneHeading) {
+  const find = (h) => lines.findIndex((l) => l.trim().toLowerCase() === h.toLowerCase());
+  const existing = find(heading);
+  if (existing !== -1) return existing;
+  const done = find(doneHeading);
+  if (done === -1) {
+    while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
+    lines.push("", heading);
+    return lines.length - 1;
+  }
+  let at = done;
+  while (at > 0 && lines[at - 1].trim() === "") at--;
+  lines.splice(at, done - at, "", heading, "");
+  return at + 1;
+}
+
+// index just past the last line of the section that starts at `headingIndex` (the next heading of any level, or the end)
+function sectionEnd(lines, headingIndex) {
+  let end = headingIndex + 1;
+  while (end < lines.length && !/^#{1,6}\s/.test(lines[end])) end++;
+  return end;
+}
+
 // ── logger ───────────────────────────────────────────────────────────────────
 function createLogger({ prefix = "[Clockwork Tasks]", debug = false } = {}) {
   const wrap = (fn) => (...args) => fn(prefix, ...args);
@@ -165,9 +193,9 @@ function createLogger({ prefix = "[Clockwork Tasks]", debug = false } = {}) {
 }
 
 module.exports = {
-  splitLines, compactBlankLines, escapeRegExp, slugify, toTagName,
+  splitLines, compactBlankLines, escapeRegExp, slugify, toTagName, samePath,
   moment, formatDate, parseDate, parseDayList, dayName,
   parseConfigBlock, createRegistry,
   parseTask, formatTask, taskSignature, hasTag, stripTag,
-  ensureDoneSection, createLogger,
+  ensureDoneSection, ensureTasksSection, sectionEnd, createLogger,
 };

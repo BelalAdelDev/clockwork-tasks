@@ -1,0 +1,72 @@
+/* Clockwork Tasks: the card shown in place of a ```clockwork-tasks code block */
+.cwt-card {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  padding: 10px 14px;
+  margin: 6px 0;
+}
+.cwt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cwt-title {
+  font-weight: var(--font-semibold);
+}
+.cwt-badge {
+  font-size: var(--font-smallest);
+  padding: 1px 8px;
+  border-radius: var(--radius-l);
+}
+.cwt-badge.is-ok {
+  background: rgba(var(--color-green-rgb), 0.18);
+  color: var(--color-green);
+}
+.cwt-badge.is-warn {
+  background: rgba(var(--color-orange-rgb), 0.18);
+  color: var(--color-orange);
+}
+.cwt-badge.is-error {
+  background: rgba(var(--color-red-rgb), 0.18);
+  color: var(--color-red);
+}
+.cwt-grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  align-items: baseline;
+}
+.cwt-label {
+  color: var(--text-muted);
+}
+.cwt-value.is-missing {
+  color: var(--text-error);
+}
+.cwt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cwt-chip {
+  background: var(--background-modifier-hover);
+  border-radius: var(--radius-s);
+  padding: 0 8px;
+  font-size: var(--font-smaller);
+}
+.cwt-chip.is-error {
+  color: var(--text-error);
+}
+.cwt-problems {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--text-error);
+  background: rgba(var(--color-red-rgb), 0.08);
+  font-size: var(--font-smaller);
+}
+.cwt-problems.is-soft {
+  border-left-color: var(--color-orange);
+  background: rgba(var(--color-orange-rgb), 0.08);
+}

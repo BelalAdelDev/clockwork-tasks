@@ -12,7 +12,7 @@ const { createTriggerRegistry, createTriggerHandler, createLocalStorageStore } =
 const { createTasksGenerator, insertTasks } = require("./generator");
 const { createTasksChecker } = require("./checker");
 const { createVaultIO } = require("./vault");
-const { createLogger, compactBlankLines, formatDate, moment } = require("./utils");
+const { createLogger, compactBlankLines, formatDate, moment, samePath } = require("./utils");
 
 // ── config (override per run with options.config) ────────────────────────────
 const DEFAULTS = {
@@ -22,6 +22,7 @@ const DEFAULTS = {
   triggers: { daily: { at: "00:00" } }, // per-trigger options
   activeTag: "#active",
   doneHeading: "###### Done",
+  tasksHeading: "###### Tasks", // single-note mode: where generated tasks go when the TaskFile is also its own output
   doneStatuses: ["x", "X", "-"], // checkbox states that count as done
   deactivateStale: true, // strip #active from unfinished Clockwork Tasks tasks due before today
   stateNamespace: "clockwork-tasks",
@@ -74,7 +75,13 @@ function createEngine({ io, store, config, clock, log, notify = () => {}, extens
     const report = { status: "idle", taskFiles: 0, fired: 0, created: 0, duplicates: 0, warnings: [], errors: [], notes: [], outputs: [] };
 
     // 1. identify + read
-    const models = await loadTaskFiles(await discoverTaskFiles(io, config, options.paths), report);
+    let models = await loadTaskFiles(await discoverTaskFiles(io, config, options.paths), report);
+    // an output note must not itself be a TaskFile, or its generated tasks would be re-read as templates
+    models = models.filter((model) => {
+      const clash = models.find((other) => other !== model && samePath(other.path, model.settings.output));
+      if (clash) report.errors.push(`${model.path}: output "${model.settings.output}" is itself a TaskFile (it has its own \`\`\`${config.configBlock} block). Use a separate note`);
+      return !clash;
+    });
     report.taskFiles = models.length;
 
     // 2 + 3. trigger decision + generation, grouped by output file
@@ -117,10 +124,14 @@ function createEngine({ io, store, config, clock, log, notify = () => {}, extens
         const entries = group.fired.flatMap((f) => f.generated.entries);
         const today = group.fired.map((f) => formatDate(f.decision.date)).sort().pop();
 
+        // the TaskFile is also its own output note
+        const singleNote = group.fired.some((f) => samePath(f.model.path, group.output));
         let result = { inserted: [], skipped: [] };
         await io.update(group.output, (content) => {
-          result = insertTasks(content, entries, config);
-          return compactBlankLines(checker.sweep(result.content, { today, managedTags: [...group.tags] }));
+          result = insertTasks(content, entries, { ...config, singleNote });
+          return compactBlankLines(
+            checker.sweep(result.content, { today, managedTags: [...group.tags], tasksHeading: singleNote ? config.tasksHeading : null })
+          );
         });
 
         for (const { model, decision } of group.fired) {
@@ -146,7 +157,7 @@ function createEngine({ io, store, config, clock, log, notify = () => {}, extens
     return report;
   }
 
-  return { run };
+  return { run, parse: (path, content) => parser.parse(path, content) };
 }
 
 // ── composition root: real implementations. A future plugin passes its own io / store / notify. ──

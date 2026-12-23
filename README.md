@@ -63,17 +63,61 @@ Only `output` is required. The other lines are optional:
 
 | Parameter | What it does | Default |
 | --- | --- | --- |
-| `output` | Note that receives the generated tasks (with or without `.md`) | required |
+| `output` | Note that receives the generated tasks (with or without `.md`). It can be another note or the TaskFile itself ([see below](#keeping-everything-in-one-note)) | required |
 | `trigger` | When the day rolls over. Currently only `daily` is supported | `daily` |
 | `anchor` | Start date (`YYYY-MM-DD`) that `[cyclic]` lists count from | set in the plugin settings |
 
+#### The TaskFile card
+
+Wherever you put the code block, Clockwork Tasks shows a small card instead, so you can see at a glance that the block was **recognised** and how it was understood: the output note (click it to open), the trigger and rollover time, the anchor date, every list with its tag and task count, and when it last ran.
+
+<img src="https://raw.githubusercontent.com/BelalAdelDev/clockwork-tasks/master/docs/images/Clockwork Tasks Card.jpg" alt="Clockwork Tasks Card">
+
+
+If something is wrong, the card says so instead of failing silently: an output note that doesn't exist, or a heading it can't read. The card refreshes when you save the note, and clicking into the block lets you edit it as usual.
+
 **What happens each day**
 
-- A day's tasks are created **once**, the first time the plugin runs that day: at startup, every few minutes, or right after midnight.
+- A day's tasks are created **once**, the first time the plugin runs that day: at startup, **exactly at the rollover time** (midnight by default), or on the regular check.
 - Tasks are inserted just above the `###### Done` heading of the output note. A task that is already in the note, done or not, is never added twice.
 - Completed tasks move under `###### Done`, newest first, and lose their `#active` tag.
 - Unfinished tasks from earlier days lose `#active` too (you can turn this off), so `#active` always means "today".
 - Several TaskFiles can feed the same output note.
+
+#### Keeping everything in one note
+
+You don't need a separate output note. Point `output:` at the TaskFile itself and keep your lists and today's tasks together:
+
+````
+```clockwork-tasks
+output: Daily Tasks
+```
+
+###### Daily
+- [ ] Drink water
+
+###### Saturday
+- [ ] Clean the desk
+
+###### Tasks
+- [ ] Drink water 📅 2026-11-15 #active #daily
+
+###### Done
+- [x] Read 10 pages 📅 2026-11-14 #daily ✅ 2026-11-14
+````
+
+Clockwork Tasks creates the `###### Tasks` section automaticaly so that generated tasks don't collide with the templates. This is **only in case of using the same note**, as it is necessary. 
+
+In case of seperate notes, the generated tasks will land at the end of the note (before the auto generated `###### Done`).
+
+**Safe-guard:** A template you tick by accident stays where it is. 
+A task line that already has a `📅` date is never used as a template, so even a generated task that ends up in a list by accident is not identified as part of the template as it has `📅` due date.
+
+> [!NOTE]
+> If you rename the note, update `output:` too (the card tells you when the output can't be found). The heading is called **Tasks heading** in the settings.
+
+> [!CAUTION]
+> The output note can't be *another* TaskFile (a note with its own `clockwork-tasks` block). Clockwork Tasks reports an error for that and writes nothing.
 
 #### Regenerate today's tasks
 
@@ -96,8 +140,10 @@ A heading is a **schedule** followed by optional **[modifiers]**.
 
 | Heading | Runs |
 | --- | --- |
-| `Daily` | every day |
+| `Daily` | every day (`Every Day` and `Everyday` work too) |
 | `Saturday`, `Sat, Sun`, `Monday and Friday` | only on those days (could use full names or abbreviations: `mon` `tue` `wed` `thu` `fri` `sat` `sun`) |
+| `Every Other Day` | every second day, counting from the `anchor` date (the anchor day itself is a day *on*) |
+| `Every 3 Days` | every N days, counted the same way |
 ##### Examples:
 
 Twice a week:
@@ -113,6 +159,15 @@ Three times a week:
 - [ ] Practice English
 ```
 
+
+Every other day:
+```markdown
+###### Every Other Day
+- [ ] Wash the car
+```
+
+> [!NOTE]
+> `Every Other Day` and `Every N Days` count from the `anchor` date, so set `anchor:` in the code block to choose which day is the first one *on*. They combine with the modifiers below, and `[cyclic]` advances only on the days the list is on.
 
 #### Modifiers – How should tasks behave?
 
@@ -213,11 +268,12 @@ If you like Clockwork Tasks, **install Taskscape as well**. After a few weeks, t
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Config block language | `clockwork-tasks` | Code-block language that marks a TaskFile |
+| Config block language | `clockwork-tasks` | Code-block language that marks a TaskFile. Restart Obsidian after changing it |
 | Rollover time | `00:00` | When a new day starts. `04:00` keeps 00:00–03:59 as the previous day |
 | Default anchor date | `2026-11-15` | Where `[cyclic]` lists start counting. Override per file with `anchor:` |
 | Active tag | `#active` | Tag added to today's tasks |
 | Done heading | `###### Done` | Heading that finished tasks are moved under |
+| Tasks heading | `###### Tasks` | Single-note mode: heading that generated tasks are placed under |
 | Deactivate stale tasks | on | Remove the active tag from unfinished tasks due before today |
 | Done dates (✅) | Auto | Stamp ✅ when a task is ticked, in any note |
 | Cancelled dates (❌) | Always on | Stamp ❌ when a task is cancelled |
@@ -241,7 +297,7 @@ If you like Clockwork Tasks, **install Taskscape as well**. After a few weeks, t
 
 From the Community plugins browser: search for **Clockwork Tasks**, install and enable.
 
-Manually: download `main.js` and `manifest.json` from the latest release, put them in `<your vault>/.obsidian/plugins/clockwork-tasks/`, then reload and enable the plugin.
+Manually: download `main.js`, `manifest.json` and `styles.css` from the latest release, put them in `<your vault>/.obsidian/plugins/clockwork-tasks/`, then reload and enable the plugin.
 
 <details>
 <summary>Building from source</summary>

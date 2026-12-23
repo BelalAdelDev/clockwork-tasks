@@ -5,6 +5,7 @@ const { createPluginStore, nextPeriodStart } = require("./triggers");
 const { transitionEdits } = require("./stamp");
 const { createStampExtension } = require("./editor");
 const { createSuggestExtension, DatePopup } = require("./suggest");
+const { TaskFileBlock } = require("./block");
 const { MARKER } = require("./parser");
 const { moment, formatDate } = require("./utils");
 
@@ -14,6 +15,7 @@ const DEFAULT_SETTINGS = {
   rolloverTime: DEFAULTS.triggers.daily.at,
   activeTag: DEFAULTS.activeTag,
   doneHeading: DEFAULTS.doneHeading,
+  tasksHeading: DEFAULTS.tasksHeading,
   deactivateStale: DEFAULTS.deactivateStale,
   checkIntervalSeconds: 300, // safety-net poll; the exact rollover is scheduled separately (see scheduleRollover)
   runOnStartup: true,
@@ -39,6 +41,7 @@ module.exports = class ClockworkTasksPlugin extends Plugin {
     this.state = data.state || {};
     this.running = false;
     this.queued = false;
+    this.blockLangs = new Set();
     this.snapshots = new Map(); // path -> last known content (to find checkbox changes made outside the editor)
     this.saveChain = Promise.resolve();
     this.store = createPluginStore({ get: () => this.state, save: () => this.persist() });
@@ -81,6 +84,9 @@ module.exports = class ClockworkTasksPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on("file-open", (file) => file && file.extension === "md" && this.snapshot(file)));
     this.registerEvent(this.app.vault.on("modify", (file) => this.onVaultModify(file)));
 
+    // the card shown in place of the ```clockwork-tasks block (needs a restart if you change the block language)
+    this.registerBlock(this.buildConfig().configBlock);
+
     // regular check (safety net) + an exact wake-up at the next rollover
     this.startTimer();
     this.scheduleRollover();
@@ -97,6 +103,24 @@ module.exports = class ClockworkTasksPlugin extends Plugin {
     clearTimeout(this.debounce);
     window.clearTimeout(this.startupTimer);
     window.clearTimeout(this.rolloverTimer);
+  }
+
+  // ── the code-block card ────────────────────────────────────────────────────
+  registerBlock(lang) {
+    if (!lang || this.blockLangs.has(lang)) return;
+    try {
+      this.registerMarkdownCodeBlockProcessor(lang, (source, el, ctx) => {
+        ctx.addChild(new TaskFileBlock(el, this, ctx.sourcePath, source));
+      });
+      this.blockLangs.add(lang);
+    } catch (err) {
+      console.warn("[Clockwork Tasks] could not register the code-block card", err);
+    }
+  }
+
+  // parse a TaskFile with the current settings (used by the card)
+  inspect(path, content) {
+    return createClockworkTasks(this.app, { config: this.buildConfig(), store: this.store }).parse(path, content);
   }
 
   // ── plumbing ───────────────────────────────────────────────────────────────
@@ -246,6 +270,7 @@ module.exports = class ClockworkTasksPlugin extends Plugin {
       triggers: { daily: { at: s.rolloverTime } },
       activeTag: s.activeTag,
       doneHeading: s.doneHeading,
+      tasksHeading: s.tasksHeading,
       deactivateStale: s.deactivateStale,
       debug: s.debug,
     };
@@ -326,11 +351,12 @@ class ClockworkTasksSettingTab extends PluginSettingTab {
           })
         );
 
-    text("Config block language", "Code-block language that marks a TaskFile (```clockwork-tasks).", "configBlock");
+    text("Config block language", "Code-block language that marks a TaskFile (```clockwork-tasks). Restart Obsidian after changing it.", "configBlock");
     text("Rollover time", "HH:MM. \"04:00\" keeps 00:00–03:59 as the previous day.", "rolloverTime", () => p.scheduleRollover());
     text("Default anchor date", "YYYY-MM-DD start for [cyclic] rotation. Override per file with `anchor:`.", "defaultAnchor");
     text("Active tag", "Tag added to today's generated tasks.", "activeTag");
     text("Done heading", "Heading under which completed tasks are moved.", "doneHeading");
+    text("Tasks heading", "Single-note mode only (the TaskFile is also its own output): heading under which generated tasks are placed.", "tasksHeading");
     toggle("Deactivate stale tasks", "Strip the active tag from unfinished Clockwork Tasks tasks due before today.", "deactivateStale");
 
     mode("Done dates (✅)", "Stamp the date when a task in ANY note is ticked ([x]); remove it when unticked. Auto steps aside for the Tasks plugin, which does this itself.", "doneDates");
